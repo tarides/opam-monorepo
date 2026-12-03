@@ -1,6 +1,9 @@
 ## unreleased
 
 ### Added
+
+- `opam-monorepo` now tries to look for `*.opam` files in the `opam` directory
+    of source repositories if not present at the top level (#424, @Firobe)
  
 ### Changed
  
