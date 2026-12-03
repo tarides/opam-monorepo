@@ -189,11 +189,23 @@ let pull_pin_depends ~global_state pin_depends =
     let by_urls =
       OpamUrl.Map.bindings (D.Pin_depends.group_by_url pin_depends)
     in
-    let elm_from_pkg ~dir ~url pkg =
-      let opam_path =
+    let elm_from_pkg ~root ~url pkg =
+      let opam_path dir =
         Fpath.(dir / OpamPackage.name_to_string pkg |> add_ext "opam")
       in
-      let* opam = read_opam opam_path in
+      (* Try to look for <package>.opam and opam/<package>.opam *)
+      let candidates = [ opam_path root; opam_path Fpath.(root / "opam") ] in
+      let rec scan = function
+        | [] ->
+            Fmt.error_msg
+              "Could not find the package's opam file in the repo. Tried:@.- %a"
+              (Fmt.list ~sep:(fun fmt () -> Fmt.pf fmt "@.- ") Fpath.pp)
+              candidates
+        | h :: t ->
+            let opam = read_opam h in
+            if Result.is_ok opam then opam else scan t
+      in
+      let* opam = scan candidates in
       let opam = OpamFile.OPAM.with_url (OpamFile.URL.create url) opam in
       Ok (OpamPackage.name pkg, (OpamPackage.version pkg, opam))
     in
@@ -203,7 +215,7 @@ let pull_pin_depends ~global_state pin_depends =
       let open OpamProcess.Job.Op in
       D.Opam.pull_tree ~url ~hashes:[] ~dir global_state @@| fun result ->
       let* () = result in
-      Result.List.map ~f:(elm_from_pkg ~dir ~url) pkgs
+      Result.List.map ~f:(elm_from_pkg ~root:dir ~url) pkgs
     in
     let jobs = !OpamStateConfig.r.dl_jobs in
     let+ elms =
