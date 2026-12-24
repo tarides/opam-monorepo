@@ -1,6 +1,13 @@
-let calculate universe ?(pins = []) root expected =
+let calculate_result universe ?(pins = []) ?(local_packages = []) root =
   let preferred_versions = OpamPackage.Name.Map.empty in
-  let local_opam_files = OpamPackage.Name.Map.empty in
+  let local_opam_files =
+    List.fold_left
+      (fun acc opam_file ->
+        OpamPackage.Name.Map.add (OpamFile.OPAM.name opam_file)
+          (OpamFile.OPAM.version opam_file, opam_file)
+          acc)
+      OpamPackage.Name.Map.empty local_packages
+  in
   let target_packages =
     OpamPackage.Name.Set.singleton (OpamFile.OPAM.name root)
   in
@@ -9,10 +16,13 @@ let calculate universe ?(pins = []) root expected =
   let opam_env = Stdext.String.Map.empty in
   let pkgs = root :: universe in
   let solver = Duniverse_lib.Opam_solve.mock_solver in
-  match
     Duniverse_lib.Opam_solve.calculate ~build_only:false ~allow_jbuilder:false
       ~require_cross_compile:false ~preferred_versions ~local_opam_files
       ~target_packages ~opam_provided ~pin_depends solver (opam_env, pkgs, pins)
+    
+let calculate universe ?pins ?local_packages root expected =
+  let solver = Duniverse_lib.Opam_solve.mock_solver in
+  match calculate_result universe ?pins ?local_packages root
   with
   | Ok es ->
       let es =
@@ -32,6 +42,14 @@ let calculate universe ?(pins = []) root expected =
       in
       Alcotest.failf "error: diagnostic %s" e
   | Error (`Msg e) -> Alcotest.fail e
+
+
+let calculate_error universe ?pins ?local_packages root expected =
+  match calculate_result universe ?pins ?local_packages root with
+  | Ok _ -> Alcotest.fail "expected an error"
+  | Error (`Msg e) -> Alcotest.(check string) __LOC__ expected e
+  | Error (`Diagnostics _) -> Alcotest.fail "expected a message error"
+
 
 let opam_file stanzas =
   let opam_stanzas = {|opam-version: "2.0"|} :: stanzas in
@@ -65,6 +83,20 @@ let ocaml_base_compiler, ocaml_base_expected =
   let n = "ocaml-base-compiler" in
   let v = "3.14" in
   (opam_file [ name n; version v ], (n, v))
+
+let self_dependency () =
+  let root =
+    opam_file [ name "root"; version "0"; depends [ "root" ] ]
+  in
+  calculate_error [ ocaml_base_compiler ] ~local_packages:[ root ] root
+    "Package root depends on itself";
+  let local = opam_file [ name "local"; version "1" ] in
+  let root =
+    opam_file [ name "root"; version "0"; depends [ "local" ] ]
+  in
+  calculate [ ocaml_base_compiler; local ] ~local_packages:[ root; local ]
+    root
+    [ ocaml_base_expected; ("local", "1"); ("root", "0") ]
 
 let simple () =
   let universe =
@@ -181,7 +213,8 @@ let no_conflict_with_pin () =
 let suite =
   ( "solve",
     [
-      Alcotest.test_case "simple" `Quick simple;
+      Alcotest.test_case "self_dependency" `Quick self_dependency;
+        Alcotest.test_case "simple" `Quick simple;
       Alcotest.test_case "conflicts" `Quick conflicts;
       Alcotest.test_case "conflict_class" `Quick conflict_class;
       Alcotest.test_case "conflict_url" `Quick conflict_url;

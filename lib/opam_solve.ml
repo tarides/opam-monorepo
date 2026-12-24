@@ -650,10 +650,31 @@ module Make_solver (Context : OPAM_MONOREPO_CONTEXT) :
               msg);
         assert false
 
-  let calculate ~build_only ~allow_jbuilder ~require_cross_compile
+  (* Reject local packages that depend on themselves. *)
+let check_no_self_dependency local_packages =
+      let rec depends_on name = function
+        | OpamFormula.Empty -> false
+        | OpamFormula.Atom (dep_name, _) ->
+            OpamPackage.Name.compare dep_name name = 0
+        | OpamFormula.Block formula -> depends_on name formula
+        | OpamFormula.And (a, b) | OpamFormula.Or (a, b) ->
+            depends_on name a || depends_on name b
+      in
+      OpamPackage.Name.Map.fold
+        (fun name (_version, opam_file) acc ->
+          let open Result.O in
+          let* () = acc in
+          if depends_on name (OpamFile.OPAM.depends opam_file) then
+            Rresult.R.error_msgf "Package %s depends on itself"
+              (OpamPackage.Name.to_string name)
+          else Ok ())
+        local_packages (Ok ())
+
+let calculate ~build_only ~allow_jbuilder ~require_cross_compile
       ~preferred_versions ~local_opam_files:local_packages ~target_packages
       ~opam_provided ~pin_depends ?ocaml_version input =
-    let open Result.O in
+  let open Result.O in
+  let* () = check_no_self_dependency local_packages in
     let* context =
       build_context ~build_only ~allow_jbuilder ~require_cross_compile
         ~preferred_versions ~ocaml_version ~pin_depends ~local_packages
