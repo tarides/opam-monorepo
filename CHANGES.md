@@ -11,6 +11,9 @@
  
 ### Fixed
 
+- Error when a package depends on itself instead of silently generating an
+  empty lockfile (@Vuap12, reported in #291)
+
 ### Removed
 
 ### Security
