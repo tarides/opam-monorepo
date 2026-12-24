@@ -16,10 +16,10 @@ let calculate_result universe ?(pins = []) ?(local_packages = []) root =
   let opam_env = Stdext.String.Map.empty in
   let pkgs = root :: universe in
   let solver = Duniverse_lib.Opam_solve.mock_solver in
-  Duniverse_lib.Opam_solve.calculate ~build_only:false ~allow_jbuilder:false
+    Duniverse_lib.Opam_solve.calculate ~build_only:false ~allow_jbuilder:false
       ~require_cross_compile:false ~preferred_versions ~local_opam_files
       ~target_packages ~opam_provided ~pin_depends solver (opam_env, pkgs, pins)
-
+    
 let calculate universe ?pins ?local_packages root expected =
   let solver = Duniverse_lib.Opam_solve.mock_solver in
   match calculate_result universe ?pins ?local_packages root
