@@ -650,7 +650,8 @@ module Make_solver (Context : OPAM_MONOREPO_CONTEXT) :
               msg);
         assert false
 
-  let check_no_self_dependency local_packages =
+  (* Reject local packages that depend on themselves. *)
+let check_no_self_dependency local_packages =
       let rec depends_on name = function
         | OpamFormula.Empty -> false
         | OpamFormula.Atom (dep_name, _) ->
